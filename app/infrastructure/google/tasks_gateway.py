@@ -17,6 +17,9 @@ except ImportError:
 
 logger = logging.getLogger(__name__)
 
+# Google Tasks API の1ページあたりの上限。省略すると tasks.list は20件しか返さない。
+PAGE_SIZE = 100
+
 
 def _parse_date(value: str | None):
     if not value:
@@ -61,21 +64,35 @@ class GoogleTasksGateway:
             logger.exception(error_message)
             return None
 
-    def list_tasklists(self) -> list[TaskListItem]:
+    def _list_all_items(self, list_method, error_message: str, **params) -> list[dict] | None:
+        """全ページを取得する。途中で1ページでも失敗したら None を返す。"""
+        items: list[dict] = []
+        page_token = None
+        while True:
+            response = self._execute_request(
+                list_method(maxResults=PAGE_SIZE, pageToken=page_token, **params),
+                error_message,
+            )
+            if response is None:
+                return None
+            items.extend(response.get("items", []))
+            page_token = response.get("nextPageToken")
+            if not page_token:
+                return items
+
+    def list_tasklists(self) -> list[TaskListItem] | None:
+        """取得に失敗した場合は None を返す（0件の [] と区別する）。"""
         service = self._service()
         if service is None:
-            return []
+            return None
 
-        response = self._execute_request(
-            service.tasklists().list(maxResults=100),
+        items = self._list_all_items(
+            service.tasklists().list,
             "Failed to list tasklists from Google Tasks.",
         )
-        if response is None:
-            return []
-        return [
-            TaskListItem(id=item["id"], title=item.get("title", "(無題)"))
-            for item in response.get("items", [])
-        ]
+        if items is None:
+            return None
+        return [TaskListItem(id=item["id"], title=item.get("title", "(無題)")) for item in items]
 
     def list_tasks(
         self,
@@ -83,50 +100,48 @@ class GoogleTasksGateway:
         *,
         include_completed: bool = False,
         include_hidden: bool = False,
-    ) -> list[TaskItem]:
+    ) -> list[TaskItem] | None:
+        """取得に失敗した場合は None を返す（0件の [] と区別する）。"""
         service = self._service()
         if service is None:
-            return []
+            return None
 
-        response = self._execute_request(
-            service.tasks().list(
-                tasklist=tasklist_id,
-                showCompleted=include_completed,
-                showHidden=include_hidden,
-            ),
+        items = self._list_all_items(
+            service.tasks().list,
             "Failed to list tasks from Google Tasks.",
+            tasklist=tasklist_id,
+            showCompleted=include_completed,
+            showHidden=include_hidden,
         )
-        if response is None:
-            return []
-
-        items = response.get("items", [])
+        if items is None:
+            return None
         return [self._to_task_item(item, tasklist_id=tasklist_id) for item in items]
 
-    def list_completed(self, tasklist_id: str = "@default", days: int = 30) -> list[TaskItem]:
+    def list_completed(self, tasklist_id: str = "@default", days: int = 30) -> list[TaskItem] | None:
+        """取得に失敗した場合は None を返す（0件の [] と区別する）。"""
         service = self._service()
         if service is None:
-            return []
+            return None
 
         bounded_days = min(max(days, 30), 365)
         completed_min = (datetime.now(timezone.utc) - timedelta(days=bounded_days)).isoformat()
 
-        response = self._execute_request(
-            service.tasks().list(
-                tasklist=tasklist_id,
-                showCompleted=True,
-                showHidden=True,
-                completedMin=completed_min,
-            ),
+        items = self._list_all_items(
+            service.tasks().list,
             "Failed to list completed tasks from Google Tasks.",
+            tasklist=tasklist_id,
+            showCompleted=True,
+            showHidden=True,
+            completedMin=completed_min,
         )
-        if response is None:
-            return []
+        if items is None:
+            return None
 
-        result = []
-        for item in response.get("items", []):
-            if item.get("status") == TaskStatus.COMPLETED.value:
-                result.append(self._to_task_item(item, tasklist_id=tasklist_id))
-        return result
+        return [
+            self._to_task_item(item, tasklist_id=tasklist_id)
+            for item in items
+            if item.get("status") == TaskStatus.COMPLETED.value
+        ]
 
     def add_task(self, title: str, due_date: str | None = None, tasklist_id: str = "@default") -> TaskItem | None:
         service = self._service()

@@ -45,7 +45,11 @@ class RefreshOnShowUseCase:
             include_completed=True,
             include_hidden=True,
         )
-        if tasklists or tasks:
+        # タスクが0件なのは正常。None（取得失敗）のときだけキャッシュに切り替える。
+        if tasks is not None:
+            if tasklists is None:
+                cached = self._load_cached(tasklist_id)
+                tasklists = cached[0] if cached else []
             self._save_cache(tasklist_id=tasklist_id, tasklists=tasklists, tasks=tasks)
             return RefreshResult(state=AppSyncState.IDLE, tasklists=tasklists, tasks=tasks)
 

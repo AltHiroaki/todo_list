@@ -745,8 +745,8 @@ class MainWindow(QMainWindow):
         if self._startup_opt_out:
             self._update_startup_action_text()
             return
-        if not startup.is_registered():
-            startup.register()
+        # 毎回登録し直し、移動や更新で古くなったパスを直す
+        startup.register()
         self._update_startup_action_text()
 
     def _apply_pin_flag(self, pinned: bool):

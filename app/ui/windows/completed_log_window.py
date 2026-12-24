@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import (
     QComboBox,
 )
 
+from app.auth.errors import AuthRequiredError
 from app.application.usecases.load_completed_log import LoadCompletedLogUseCase
 from app.infrastructure.google.tasks_gateway import GoogleTasksGateway
 
@@ -100,8 +101,18 @@ class CompletedLogWindow(QWidget):
         self.status_label.setText("完了タスクを読み込み中...")
         QApplication.processEvents()
 
-        entries = self._usecase.execute(tasklist_id=tasklist_id, days=days)
+        try:
+            entries = self._usecase.execute(tasklist_id=tasklist_id, days=days)
+        except AuthRequiredError as exc:
+            # スロットから例外が漏れると PyQt6 はアプリごと終了する
+            self.list_widget.clear()
+            self.status_label.setText(str(exc))
+            return
         self.list_widget.clear()
+
+        if entries is None:
+            self.status_label.setText("完了タスクを取得できませんでした。接続を確認して再読み込みしてください。")
+            return
 
         if not entries:
             self.status_label.setText("選択期間に完了タスクはありません。")

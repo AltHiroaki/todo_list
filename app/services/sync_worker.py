@@ -203,14 +203,14 @@ class SyncWorker(QObject):
             updates.append("is_done = ?")
             params.append(1 if remote.is_completed else 0)
             updates.append("completed_at = ?")
-            params.append(self._completed_at_for_existing_task(remote) if remote.is_completed else None)
+            params.append(self._local_completed_at(remote) if remote.is_completed else None)
 
         return updates, params
 
     def _insert_remote_task(self, conn, remote: TaskItem, tasklist_id: str) -> None:
         created_at = datetime.now().isoformat()
         is_done_val = 1 if remote.is_completed else 0
-        completed_at = self._completed_at_for_new_task(remote, created_at)
+        completed_at = self._local_completed_at(remote) if remote.is_completed else None
 
         conn.execute(
             """
@@ -244,7 +244,7 @@ class SyncWorker(QObject):
         return changed
 
     @staticmethod
-    def _completed_at_for_existing_task(remote: TaskItem) -> str:
+    def _local_completed_at(remote: TaskItem) -> str:
         completed_at = datetime.now().isoformat()
         if not remote.completed:
             return completed_at
@@ -255,9 +255,3 @@ class SyncWorker(QObject):
             return dt_utc.astimezone().replace(tzinfo=None).isoformat()
         except Exception:
             return remote.completed
-
-    @staticmethod
-    def _completed_at_for_new_task(remote: TaskItem, created_at: str) -> str | None:
-        if not remote.is_completed:
-            return None
-        return remote.completed or created_at

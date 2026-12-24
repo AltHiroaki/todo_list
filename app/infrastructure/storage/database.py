@@ -192,18 +192,21 @@ def get_all_tasks(tasklist_id: str | None = None) -> list[dict]:
 
 
 def get_today_stats() -> tuple[int, int]:
-    tasks = get_today_tasks()
-    today_str = date.today().isoformat()
+    return get_stats_for_date(date.today())
 
+
+def get_stats_for_date(target_date: date) -> tuple[int, int]:
+    """その日に完了したタスクと、その日までが期限（または期限なし）の未完了タスクを数える"""
+    target = target_date.isoformat()
     total = 0
     done = 0
-    for item in tasks:
+    for item in get_all_tasks():
         if item["is_done"]:
-            done += 1
-            total += 1
-        else:
-            if not item["due_date"] or item["due_date"] <= today_str:
+            if (item["completed_at"] or "").startswith(target):
+                done += 1
                 total += 1
+        elif not item["due_date"] or item["due_date"] <= target:
+            total += 1
 
     return total, done
 

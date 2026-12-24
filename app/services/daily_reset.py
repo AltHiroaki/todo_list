@@ -39,6 +39,6 @@ def initialize(current_date: date | None = None):
 
 def _perform_reset(yesterday: date):
     """前日の記録を保存する"""
-    total, done = db.get_today_stats()
+    total, done = db.get_stats_for_date(yesterday)
     if total > 0:
         db.save_daily_log(yesterday, total, done)
