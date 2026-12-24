@@ -1,62 +1,57 @@
 """
 SlideTasks — Windows スタートアップ登録
-スタートアップフォルダにショートカットを作成/削除する。
+レジストリの Run キーに登録/解除する。
 """
 
 import os
 import sys
 
+from app.core.utils import get_base_path
 
-def get_startup_folder() -> str:
-    """Windowsスタートアップフォルダのパスを返す"""
-    return os.path.join(
-        os.environ.get("APPDATA", ""),
-        "Microsoft", "Windows", "Start Menu", "Programs", "Startup",
-    )
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+VALUE_NAME = "SlideTasks"
 
 
-def get_shortcut_path() -> str:
-    return os.path.join(get_startup_folder(), "SlideTasks.lnk")
+def _startup_command() -> str:
+    """ログイン時に実行するコマンドを返す"""
+    if getattr(sys, "frozen", False):
+        # exe 版は main.py を同梱しないため、exe だけを起動する
+        return f'"{sys.executable}"'
+    script = os.path.abspath(os.path.join(get_base_path(), "main.py"))
+    return f'"{sys.executable}" "{script}"'
 
 
 def is_registered() -> bool:
     """スタートアップに登録済みか"""
-    return os.path.exists(get_shortcut_path())
-
-
-def register():
-    """スタートアップにショートカットを作成する"""
     try:
         import winreg
-        # レジストリ方式（よりクリーン）
-        key = winreg.OpenKey(
-            winreg.HKEY_CURRENT_USER,
-            r"Software\Microsoft\Windows\CurrentVersion\Run",
-            0, winreg.KEY_SET_VALUE,
-        )
-        from app.core.utils import get_base_path
-        script = os.path.abspath(
-            os.path.join(get_base_path(), "main.py")
-        )
-        winreg.SetValueEx(key, "SlideTasks", 0, winreg.REG_SZ,
-                          f'"{sys.executable}" "{script}"')
-        winreg.CloseKey(key)
+
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
+            winreg.QueryValueEx(key, VALUE_NAME)
         return True
-    except Exception:
+    except (ImportError, OSError):
         return False
 
 
-def unregister():
+def register() -> bool:
+    """スタートアップに登録する。登録済みなら現在のパスで更新する"""
+    try:
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
+            winreg.SetValueEx(key, VALUE_NAME, 0, winreg.REG_SZ, _startup_command())
+        return True
+    except (ImportError, OSError):
+        return False
+
+
+def unregister() -> bool:
     """スタートアップ登録を解除する"""
     try:
         import winreg
-        key = winreg.OpenKey(
-            winreg.HKEY_CURRENT_USER,
-            r"Software\Microsoft\Windows\CurrentVersion\Run",
-            0, winreg.KEY_SET_VALUE,
-        )
-        winreg.DeleteValue(key, "SlideTasks")
-        winreg.CloseKey(key)
+
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
+            winreg.DeleteValue(key, VALUE_NAME)
         return True
-    except Exception:
+    except (ImportError, OSError):
         return False

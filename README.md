@@ -38,6 +38,13 @@ python main.py
 
 初回起動時に OAuth 画面が開き、認証後に `token.json` が生成されます。
 
+## テスト
+
+```bash
+pip install pytest
+python -m pytest
+```
+
 ## ビルド（任意）
 
 ```bash
